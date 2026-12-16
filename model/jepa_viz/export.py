@@ -2,6 +2,10 @@
 
   python -m jepa_viz.export                       # dataset, models, goldens, runs
   python -m jepa_viz.export --only runs
+  python -m jepa_viz.export --only golden         # test goldens from committed files only (CI)
+
+Goldens are computed from data/models/<name>/final.bin and data/images/showcase.png, so they need
+neither model/runs nor CIFAR-10 (every other part reads model/runs and the CIFAR cache).
 
 Layout:
   data/dataset.json                  classes, normalisation, labels of the browser image sets
@@ -33,7 +37,7 @@ from PIL import Image
 from .augment import render_views, sample_view_params
 from .config import from_dict
 from .diagnostics import spread_and_verdict
-from .data import CLASSES, MEAN, STD, get_splits, load_cifar_numpy
+from .data import CLASSES, MEAN, SPLITS_FILE, STD, get_splits, load_cifar_numpy
 from .ijepa import IJEPA
 from .lejepa import LeJEPA
 from .masks import MultiBlockMaskSampler
@@ -155,12 +159,23 @@ def load_run_model(name: str, ckpt: str = "final.pt") -> torch.nn.Module:
     return m.eval()
 
 
-def round_fp16_(m: torch.nn.Module) -> None:
-    """Round exactly the exported tensors (state_dict) to fp16. Non-persistent buffers such as the
-    predictor's fixed sin-cos table are not shipped (the browser recomputes them) and stay exact."""
-    with torch.no_grad():
-        for t in weight_tensors(m).values():
-            t.copy_(t.half().float())
+def load_exported_model(name: str, file: str = "final.bin") -> torch.nn.Module:
+    """Rebuild a baseline from its export in data/models/<name>: exactly the fp16 weights the browser
+    receives. Needs only committed files (no model/runs, no CIFAR), so tests run from a fresh clone.
+    Non-persistent buffers such as the predictor's sin-cos table are not shipped and stay exact."""
+    mj = json.loads((DATA / "models" / name / "model.json").read_text())
+    m = make_model(from_dict({"algo": mj["algo"], "name": name, **mj["config"]}))
+    buf = (DATA / "models" / name / file).read_bytes()
+    sd = {}
+    for k, t in mj["tensors"].items():
+        assert t["dtype"] == "f16", (k, t["dtype"])
+        a = np.frombuffer(buf, dtype="<f2", count=math.prod(t["shape"]), offset=t["offset"])
+        sd[k] = torch.from_numpy(a.reshape(t["shape"]).astype(np.float32))
+    missing, unexpected = m.load_state_dict(sd, strict=False)
+    # Only non-float state (BatchNorm's num_batches_tracked) is left out of the export.
+    full = m.state_dict()
+    assert not unexpected and all(not full[k].is_floating_point() for k in missing), (missing, unexpected)
+    return m.eval()
 
 
 def weight_tensors(m: torch.nn.Module) -> dict[str, torch.Tensor]:
@@ -215,10 +230,15 @@ def export_model(name: str) -> None:
 # goldens
 # ---------------------------------------------------------------------------------------------
 def _golden_images() -> tuple[torch.Tensor, list[int]]:
-    x_tr, y_tr, x_te, y_te = load_cifar_numpy()
-    s = get_splits(y_tr, y_te)
-    idx = s["showcase"][:GOLDEN_IMAGES]
-    return torch.as_tensor(x_te[idx]), idx.tolist()
+    """The first GOLDEN_IMAGES showcase images, cut from the shipped (lossless PNG) atlas."""
+    a = json.loads((DATA / "dataset.json").read_text())["atlases"]["showcase"]
+    im = np.asarray(Image.open(DATA / a["file"]).convert("RGB"))
+    tiles = []
+    for i in range(GOLDEN_IMAGES):
+        r, c = divmod(i, a["cols"])
+        tiles.append(im[r * 32 : (r + 1) * 32, c * 32 : (c + 1) * 32].transpose(2, 0, 1))
+    idx = json.loads(SPLITS_FILE.read_text())["showcase"][:GOLDEN_IMAGES]
+    return torch.as_tensor(np.stack(tiles)), idx
 
 
 def _prep(x01: torch.Tensor) -> torch.Tensor:
@@ -226,8 +246,7 @@ def _prep(x01: torch.Tensor) -> torch.Tensor:
 
 
 def export_golden(name: str) -> None:
-    m = load_run_model(name)
-    round_fp16_(m)  # goldens are computed with exactly the weights the browser receives
+    m = load_exported_model(name)  # exactly the weights the browser receives
     x_u8, img_idx = _golden_images()
     B = x_u8.shape[0]
     b = Bundle()

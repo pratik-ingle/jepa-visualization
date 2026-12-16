@@ -68,7 +68,7 @@ logged training run.
 conda env create -f model/environment.yml && conda activate jepa
 cd model
 curl -L https://www.cs.toronto.edu/~kriz/cifar-10-python.tar.gz | tar xz -C .cache
-python -m pytest                                   # 26 tests
+python -m pytest                                   # 29 tests
 python -m jepa_viz.sweep sweeps/m1.yaml --jobs 3   # baselines + ablations (~2 h on one RTX 4070 SUPER)
 python -m jepa_viz.sweep sweeps/m4.yaml --jobs 4   # explorer sweep, 38 runs (~7 h)
 python -m jepa_viz.export                          # -> ../data (weights, logs, clouds, goldens)
@@ -82,7 +82,16 @@ npm run dev       # http://localhost:3000
 npm run build     # static site in web/out (any static file server)
 ```
 
-Every push to `main` rebuilds the site and deploys it to GitHub Pages
+The tests need no GPU, no CIFAR-10 download and no training runs. The goldens the TypeScript port is
+checked against are computed from the committed weights:
+
+```bash
+cd model && python -m pytest && python -m jepa_viz.export --only golden && python -m jepa_viz.np_forward
+cd ../web && npm ci && npm test
+```
+
+Every pull request runs that suite ([`.github/workflows/test.yml`](.github/workflows/test.yml)).
+Every push to `main` runs it again and, if it passes, rebuilds the site and deploys it to GitHub Pages
 ([`.github/workflows/pages.yml`](.github/workflows/pages.yml)). To serve the site from a subpath
 yourself, set `NEXT_PUBLIC_BASE_PATH=/<subpath>` when you run `npm run build`.
 

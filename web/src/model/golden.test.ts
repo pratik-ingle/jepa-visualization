@@ -1,5 +1,7 @@
 // The browser forward passes must reproduce the PyTorch goldens tensor-for-tensor.
-// Goldens: data/golden/<name>/ (regenerate: python -m jepa_viz.export --only golden).
+// Goldens: data/golden/<name>/, not committed. Generate them from the committed weights (no CIFAR, no
+// training runs needed): cd model && python -m jepa_viz.export --only golden.
+// Without goldens these tests skip with a warning; with REQUIRE_GOLDENS=1 (CI) they fail instead.
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -51,9 +53,12 @@ function report(name: string, rows: Row[]) {
   return bad;
 }
 
-const haveGoldens = fs.existsSync(path.join(DATA, "golden/ijepa-base/golden.json"));
+const haveGoldens = ["ijepa-base", "lejepa-base"].every((n) => fs.existsSync(path.join(DATA, `golden/${n}/golden.json`)));
+const skipGoldens = !haveGoldens && !process.env.REQUIRE_GOLDENS;
+if (skipGoldens)
+  console.warn("data/golden/ is missing: SKIPPING the PyTorch golden tests. Generate it with: cd model && python -m jepa_viz.export --only golden");
 
-describe.skipIf(!haveGoldens)("forward passes match PyTorch goldens", () => {
+describe.skipIf(skipGoldens)("forward passes match PyTorch goldens", () => {
   it("I-JEPA: context encoder, EMA target encoder, predictor, loss", () => {
     const { meta: mj, bundle: model } = load("models/ijepa-base", "model.json", "final.bin", "tensors");
     const { meta: gj, bundle: G } = load("golden/ijepa-base", "golden.json", "golden.bin", "tensors");
@@ -139,7 +144,7 @@ function compareGrads(name: string, grads: Record<string, Tensor>, G: Record<str
   return { n, pn, bad };
 }
 
-describe.skipIf(!haveGoldens)("backward passes match PyTorch gradients", () => {
+describe.skipIf(skipGoldens)("backward passes match PyTorch gradients", () => {
   it("I-JEPA: predictor + context encoder receive gradient; target encoder none", () => {
     const { meta: mj, bundle: model } = load("models/ijepa-base", "model.json", "final.bin", "tensors");
     const { meta: gj, bundle: G } = load("golden/ijepa-base", "golden.json", "golden.bin", "tensors");

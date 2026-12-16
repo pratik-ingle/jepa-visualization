@@ -1,0 +1,57 @@
+# Tests: the PyTorch reference (pytest), test goldens regenerated from the committed weights, the
+# independent NumPy check, and the browser's TypeScript forward/backward passes against those goldens.
+# Runs on pull requests; pushes to main run it from pages.yml before the site is deployed.
+name: Test
+
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # ---- PyTorch reference (CPU build of the torch version in model/environment.yml) ----
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: .github/workflows/test.yml
+      - name: Install Python dependencies
+        run: |
+          pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cpu
+          pip install numpy pyyaml pytest pillow
+      - name: pytest
+        working-directory: model
+        run: python -m pytest
+      - name: Generate test goldens from the committed weights
+        working-directory: model
+        run: python -m jepa_viz.export --only golden
+      - name: Independent NumPy check of the exported weights against the goldens
+        working-directory: model
+        run: python -m jepa_viz.np_forward
+
+      # ---- browser port ----
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci
+      - name: Typecheck
+        working-directory: web
+        run: npm run typecheck
+      - name: vitest (golden tests must run, not skip)
+        working-directory: web
+        env:
+          REQUIRE_GOLDENS: "1"
+        run: npm test
