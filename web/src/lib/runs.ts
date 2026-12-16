@@ -35,6 +35,14 @@ export interface Cloud {
   keys: Record<string, { data: Float32Array; evr: number[][]; scale: number; n: number }>;
 }
 
+/** Dimension of feature set `feat` (e.g. "z", "backbone") in a run, read from its logged covariance
+ * spectrum (one eigenvalue per dimension), so runs with a different K or width are measured correctly. */
+export function featureDim(m: Metrics | null, feat: string): number | null {
+  const spec = m?.eval[`${feat}.spectrum`] as unknown[] | undefined;
+  for (let i = (spec?.length ?? 0) - 1; i >= 0; i--) if (Array.isArray(spec![i])) return (spec![i] as unknown[]).length;
+  return null;
+}
+
 let indexP: Promise<RunIndex> | null = null;
 export const loadIndex = () => (indexP ??= fetchJson<RunIndex>("runs/index.json"));
 

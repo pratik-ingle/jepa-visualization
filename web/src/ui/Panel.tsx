@@ -3,7 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import type { IJepaRun, LeJepaRun } from "@/lib/compute";
 import type { ModelJson } from "@/lib/data";
 import { store, useStore } from "@/lib/store";
-import type { Rect } from "@/model/masks";
+import { type Rect, withTargets } from "@/model/masks";
 import type { Assets } from "./App";
 
 const BLOCK_COLORS = ["#f56b5c", "#5ccc80", "#6b99ff", "#f5cc4d"];
@@ -100,6 +100,7 @@ export function MaskEditor({ run }: { run: IJepaRun }) {
     const top = Math.min(Math.max(gy - drag.dy, 0), G - t.h), left = Math.min(Math.max(gx - drag.dx, 0), G - t.w);
     if (top === t.top && left === t.left) return;
     const next: Rect[] = targets.map((r, i) => (i === drag.i ? { ...r, top, left } : r));
+    if (!withTargets(run.masks, next, G)) return; // would leave too little context: the block stays put
     store.set({ targetsOverride: next });
   };
   return (

@@ -28,9 +28,17 @@ describe("mask sampler (single image)", () => {
 
   it("moving a target re-carves the context", () => {
     const m = sampleMasks(DEFAULT_MASK, mulberry32(3));
-    const moved = withTargets(m, [{ ...m.targets[0], top: 0, left: 0 }, ...m.targets.slice(1)], 8);
+    const moved = withTargets(m, [{ ...m.targets[0], top: 0, left: 0 }, ...m.targets.slice(1)], 8)!;
     for (const k of rectTokens(moved.targets[0], 8)) expect(moved.ctxIdx).not.toContain(k);
     expect(carve({ top: 0, left: 0, h: 8, w: 8 }, [], 8)).toHaveLength(64);
+  });
+
+  it("refuses a drag that would leave minKeep context tokens or fewer", () => {
+    // Four 4x4 blocks in the corners cover the whole 8x8 grid: no context would remain.
+    const m = sampleMasks(DEFAULT_MASK, mulberry32(0));
+    const corners = [[0, 0], [0, 4], [4, 0], [4, 4]].map(([top, left]) => ({ top, left, h: 4, w: 4 }));
+    expect(carve(m.context, corners, 8)).toHaveLength(0);
+    expect(withTargets(m, corners, 8)).toBeNull();
   });
 });
 

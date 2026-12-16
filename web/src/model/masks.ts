@@ -77,7 +77,10 @@ export function sampleMasks(o: MaskOpts, rng: Rng): MaskSet {
   }
 }
 
-/** Rebuild index sets after the user moved a block. */
-export function withTargets(m: MaskSet, targets: Rect[], G: number): MaskSet {
-  return { targets, context: m.context, ctxIdx: carve(m.context, targets, G), tgtIdx: targets.map((t) => rectTokens(t, G)) };
+/** Rebuild index sets after the user moved a block. Returns null when the blocks would leave the
+ * context with minKeep tokens or fewer: the sampler never produces such a context, so neither may a drag. */
+export function withTargets(m: MaskSet, targets: Rect[], G: number, minKeep = DEFAULT_MASK.minKeep): MaskSet | null {
+  const ctxIdx = carve(m.context, targets, G);
+  if (ctxIdx.length <= minKeep) return null;
+  return { targets, context: m.context, ctxIdx, tgtIdx: targets.map((t) => rectTokens(t, G)) };
 }

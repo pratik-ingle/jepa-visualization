@@ -20,7 +20,9 @@ function step(d: number) {
 export function useWalkKeys() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (store.get().mode !== "walk" || (e.target as HTMLElement)?.tagName === "INPUT") return;
+      // Arrow keys in a form control belong to it (a focused <select> changes its value).
+      const el = e.target as HTMLElement | null;
+      if (store.get().mode !== "walk" || (el && (["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName) || el.isContentEditable))) return;
       if (e.key === "ArrowRight") step(1);
       if (e.key === "ArrowLeft") step(-1);
     };

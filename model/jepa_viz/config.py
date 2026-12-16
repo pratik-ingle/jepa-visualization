@@ -153,6 +153,13 @@ def set_dotted(cfg: Any, key: str, value: Any) -> None:
     old = getattr(obj, parts[-1])
     if isinstance(value, str) and not isinstance(old, str):
         value = yaml.safe_load(value)
+    # YAML 1.1 reads an exponent without a decimal point ("3e-4", "1e2") as a string.
+    if isinstance(value, str) and isinstance(old, (int, float)) and not isinstance(old, bool):
+        try:
+            num = float(value)
+        except ValueError:
+            raise ValueError(f"{key}: expected a number, got {value!r}") from None
+        value = int(num) if isinstance(old, int) and num.is_integer() else num
     if isinstance(old, tuple) and isinstance(value, list):
         value = tuple(value)
     setattr(obj, parts[-1], value)

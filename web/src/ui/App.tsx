@@ -96,9 +96,14 @@ export default function App() {
 
   useEffect(() => {
     if (!assets) return;
+    // A slow download for a checkpoint the user has already switched away from must not land.
+    let live = true;
     Promise.all([loadParams(assets.ijepa, s.ijepaCkpt), loadParams(assets.lejepa, s.lejepaCkpt)])
-      .then(([ij, le]) => setParams({ ijepa: ij, lejepa: le }))
-      .catch((e) => setError(String(e)));
+      .then(([ij, le]) => live && setParams({ ijepa: ij, lejepa: le }))
+      .catch((e) => live && setError(String(e)));
+    return () => {
+      live = false;
+    };
   }, [assets, s.ijepaCkpt, s.lejepaCkpt]);
 
   // ---- forward passes (per input change) -------------------------------------------------------

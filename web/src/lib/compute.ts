@@ -27,7 +27,8 @@ export interface LeJepaRun {
 
 export function makeMasks(s: State): MaskSet {
   const m = sampleMasks({ ...DEFAULT_MASK, npred: s.npred, predScale: [0.15, s.predScaleMax] }, mulberry32(s.maskSeed));
-  return s.targetsOverride && s.targetsOverride.length === m.targets.length ? withTargets(m, s.targetsOverride, DEFAULT_MASK.G) : m;
+  const moved = s.targetsOverride && s.targetsOverride.length === m.targets.length ? withTargets(m, s.targetsOverride, DEFAULT_MASK.G) : null;
+  return moved ?? m;
 }
 
 const toNetInput = (img: Uint8Array) => {

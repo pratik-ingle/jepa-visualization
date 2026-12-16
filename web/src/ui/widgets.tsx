@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { BatchFeats } from "@/lib/batch";
 import type { IJepaRun } from "@/lib/compute";
-import { AXIS_LABEL, fmtValue, loadMetrics, Metrics, RunIndex } from "@/lib/runs";
+import { AXIS_LABEL, featureDim, fmtValue, loadMetrics, Metrics, RunIndex } from "@/lib/runs";
 import { animate, store, useStore } from "@/lib/store";
 import type { SigregOut } from "@/model/lejepa";
 import { CLASS_COLORS } from "@/scene/layout";
@@ -247,17 +247,18 @@ export function CloudWidget({ index }: { index: RunIndex | null }) {
         ))}
         <Slider label="checkpoint" min={0} max={23} step={1} value={ckpt < 0 ? 23 : ckpt} onChange={(v) => store.set({ ckpt: v >= 23 ? -1 : v })} fmt={(v) => (v >= 23 ? "final" : `#${v}`)} />
       </Box>
-      <GeometryCharts m={mi} name={runSel.ijepa} feat={cloudKey.ijepa} d={64} color={ALGO_COLOR.ijepa} />
-      <GeometryCharts m={ml} name={runSel.lejepa} feat={cloudKey.lejepa} d={cloudKey.lejepa === "z" ? 32 : 64} color={ALGO_COLOR.lejepa} />
+      <GeometryCharts m={mi} name={runSel.ijepa} feat={cloudKey.ijepa} color={ALGO_COLOR.ijepa} />
+      <GeometryCharts m={ml} name={runSel.lejepa} feat={cloudKey.lejepa} color={ALGO_COLOR.lejepa} />
     </>
   );
 }
 
-export function GeometryCharts({ m, name, feat, d, color }: { m: Metrics | null; name: string; feat: string; d: number; color: string }) {
+export function GeometryCharts({ m, name, feat, color }: { m: Metrics | null; name: string; feat: string; color: string }) {
   const ep = col(m, "eval", "epoch");
+  const d = featureDim(m, feat); // per run: K is 16, 32 or 64 depending on the run
   const v = col(m, "eval", `${feat}.var_mean`), nm = col(m, "eval", `${feat}.norm_mean`);
-  const spread = v.map((x, i) => (x === null || nm[i] === null ? null : (x * d) / Math.max(1e-12, nm[i]! ** 2)));
-  const eff = col(m, "eval", `${feat}.iso_pr`).map((x) => (x === null ? null : x * d));
+  const spread = v.map((x, i) => (x === null || nm[i] === null || d === null ? null : (x * d) / Math.max(1e-12, nm[i]! ** 2)));
+  const eff = col(m, "eval", `${feat}.iso_pr`).map((x) => (x === null || d === null ? null : x * d));
   return (
     <Box title={`${name} · ${feat}`}>
       <LineChart series={[{ x: ep, y: col(m, "eval", `${feat}.rankme`), color, label: "RankMe" }, { x: ep, y: eff, color: "#e2e8f0", label: "effective dims" }]} height={100} />
